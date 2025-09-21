@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Photo Editor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .container {
+            max-width: 800px;
+            margin: auto;
+            padding: 2rem;
+            min-height: 100vh;
+        }
+        .image-placeholder {
+            background-color: #e5e7eb;
+            border: 2px dashed #d1d5db;
+        }
+        .image-preview {
+            width: 100%;
+            height: auto;
+            max-height: 500px;
+            object-fit: contain;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center">
+
+<div class="container bg-white rounded-xl shadow-lg p-6 md:p-10 my-8">
+    <h1 class="text-3xl md:text-4xl font-bold text-center text-gray-800 mb-6">AI Image Editor</h1>
+    <p class="text-center text-gray-500 mb-8">
+        "Google Banana" AI istemal kar ke images ko edit karen!
+    </p>
+
+    <div class="mb-6">
+        <label for="fileInput" class="block text-gray-700 font-medium mb-2">Image upload karen:</label>
+        <input type="file" id="fileInput" accept="image/*" class="w-full text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-violet-50 file:text-violet-700 hover:file:bg-violet-100">
+    </div>
+
+    <div class="mb-6">
+        <label for="promptInput" class="block text-gray-700 font-medium mb-2">Aap kya change karna chahte hain? (e.g., "Mera dress change kar ke shalwar kameez bana do." ya "Add Shahrukh Khan next to me.")</label>
+        <textarea id="promptInput" rows="4" class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+    </div>
+
+    <div class="flex items-center justify-center mb-8 gap-4">
+        <button id="generateBtn" class="bg-blue-600 text-white font-semibold py-3 px-6 rounded-full shadow-lg hover:bg-blue-700 transition duration-300">
+            Generate Image
+        </button>
+        <button id="downloadBtn" class="bg-green-600 text-white font-semibold py-3 px-6 rounded-full shadow-lg hover:bg-green-700 transition duration-300 hidden">
+            Download Image
+        </button>
+    </div>
+
+    <div id="loading" class="flex items-center justify-center mb-6 hidden">
+        <div class="loader"></div>
+        <span class="ml-4 text-gray-600">Generating...</span>
+    </div>
+
+    <div id="image-container" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="flex flex-col items-center">
+            <h3 class="text-lg font-semibold mb-2 text-gray-800">Original Image</h3>
+            <div id="originalImageContainer" class="image-placeholder w-full h-auto min-h-[300px] flex items-center justify-center rounded-lg overflow-hidden">
+                <p class="text-gray-400">Image yahan dikhegi</p>
+            </div>
+        </div>
+        <div class="flex flex-col items-center">
+            <h3 class="text-lg font-semibold mb-2 text-gray-800">Edited Image</h3>
+            <div id="editedImageContainer" class="image-placeholder w-full h-auto min-h-[300px] flex items-center justify-center rounded-lg overflow-hidden">
+                <p class="text-gray-400">Edited image yahan dikhegi</p>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    const fileInput = document.getElementById('fileInput');
+    const promptInput = document.getElementById('promptInput');
+    const generateBtn = document.getElementById('generateBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const loadingDiv = document.getElementById('loading');
+    const originalImageContainer = document.getElementById('originalImageContainer');
+    const editedImageContainer = document.getElementById('editedImageContainer');
+    const apiKey = ""; // Canvas will provide this.
+
+    let uploadedImage = null;
+    let generatedImageURL = null;
+
+    fileInput.addEventListener('change', (event) => {
+        const file = event.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = document.createElement('img');
+                img.src = e.target.result;
+                img.classList.add('image-preview', 'rounded-lg');
+                uploadedImage = e.target.result;
+                originalImageContainer.innerHTML = '';
+                originalImageContainer.appendChild(img);
+                downloadBtn.classList.add('hidden'); // Hide download button on new upload
+            };
+            reader.readAsDataURL(file);
+        }
+    });
+
+    generateBtn.addEventListener('click', generateImage);
+    downloadBtn.addEventListener('click', downloadImage);
+
+    async function generateImage() {
+        const prompt = promptInput.value.trim();
+        if (!uploadedImage || !prompt) {
+            showMessage("Please upload an image and enter a prompt first.", "text-red-500");
+            return;
+        }
+
+        loadingDiv.classList.remove('hidden');
+        downloadBtn.classList.add('hidden'); // Hide download button while generating
+        editedImageContainer.innerHTML = '<p class="text-gray-400">Processing...</p>';
+
+        try {
+            const base64ImageData = uploadedImage.split(',')[1];
+            const payload = {
+                contents: [{
+                    parts: [{
+                        text: prompt
+                    }, {
+                        inlineData: {
+                            mimeType: "image/png",
+                            data: base64ImageData
+                        }
+                    }]
+                }],
+                generationConfig: {
+                    responseModalities: ["TEXT", "IMAGE"]
+                },
+            };
+
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=${apiKey}`;
+            
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.error.message || `API call failed with status: ${response.status}`);
+            }
+
+            const result = await response.json();
+            const base64Data = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData?.data;
+
+            if (base64Data) {
+                generatedImageURL = `data:image/png;base64,${base64Data}`;
+                const editedImg = document.createElement('img');
+                editedImg.src = generatedImageURL;
+                editedImg.classList.add('image-preview', 'rounded-lg');
+                editedImageContainer.innerHTML = '';
+                editedImageContainer.appendChild(editedImg);
+                downloadBtn.classList.remove('hidden'); // Show download button
+            } else {
+                editedImageContainer.innerHTML = '<p class="text-gray-400">Error: Could not generate image.</p>';
+            }
+        } catch (error) {
+            console.error('Error generating image:', error);
+            editedImageContainer.innerHTML = `<p class="text-red-500">Error: ${error.message}</p>`;
+        } finally {
+            loadingDiv.classList.add('hidden');
+        }
+    }
+    
+    function downloadImage() {
+        if (generatedImageURL) {
+            const link = document.createElement('a');
+            link.href = generatedImageURL;
+            link.download = 'edited_image.png';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        } else {
+            showMessage("No image to download.", "text-red-500");
+        }
+    }
+
+    // A function to show a temporary message in the UI instead of using alert()
+    function showMessage(message, colorClass) {
+        const messageBox = document.createElement('div');
+        messageBox.textContent = message;
+        messageBox.className = `fixed top-5 left-1/2 transform -translate-x-1/2 px-6 py-3 rounded-full shadow-lg transition-all duration-300 ${colorClass}`;
+        document.body.appendChild(messageBox);
+        setTimeout(() => {
+            messageBox.remove();
+        }, 3000);
+    }
+</script>
+
+</body>
+</html>
+
